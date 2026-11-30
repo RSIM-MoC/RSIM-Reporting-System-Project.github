@@ -1,83 +1,94 @@
-# RSIM Research Intelligence and Statistical Information Management System
-<img width="1350" height="758" alt="HHH" src="https://github.com/user-attachments/assets/a53c3b53-9447-47c6-b828-704aedfc58d2" />
+# Ministry reporting portal
+
+A website where every directorate and agency submits its periodic report, RSIM reviews it, and the approved reports are combined into one composite view for the Ministry.
+
+It needs only **Python 3.12 or newer**. There is nothing to install: no packages, no separate database server.
+
+## Run it
+
+```
+python3 app.py
+```
+
+Open http://127.0.0.1:8000.
+
+On the first run the portal creates an `admin` account and prints a one-time password in the terminal. Sign in, change the password when asked, then:
+
+1. **Directorates and agencies**: check the starting list and edit it to match the Ministry. The names provided are examples.
+2. **Users**: create an account for each officer (linked to their directorate or agency), the RSIM staff, and the executives. Each person gets a temporary password and must change it at first sign-in.
+
+To try it with sample data first, run `python3 app.py --demo`. This adds demo accounts (password `Demo-pass-2026`): `rsim.demo`, `exec.demo`, `nca.demo`, `nita.demo`, `dpc.demo`, `ppme.demo`. **Never use `--demo` on a live system.**
+
+## How it works
+
+| Role | Can do |
+| --- | --- |
+| Directorate / agency officer | Write, save, edit and submit their own unit's reports. Read their unit's reports and RSIM's comments. |
+| RSIM staff | See every report, review submissions (approve, or return with a comment), and open the composite. |
+| Executive | Read approved reports and the composite. Read-only. |
+| System administrator | Manage users, directorates and agencies, and read the activity log. |
+
+A report moves through: **Draft → Awaiting review → Approved**, or **Returned** (the unit edits and resubmits). Approved reports are locked. RSIM can return an approved report if an error is found. There is one report per unit per period (monthly, quarterly or annual).
+
+Each report has a summary, activities, achievements, challenges, recommendations, key figures (name, number, unit) and up to 10 attached files.
+
+**Composite** (`/composite`): choose a period and see which units are approved, awaiting review, returned or not started, plus:
+
+- key figures combined across approved reports (total, average, range, and a by-unit breakdown). Figures are matched on identical name and unit, so ask units to use the same indicator wording.
+- every unit's achievements, challenges and recommendations grouped by theme.
+- Only **approved** reports count. A Print button saves the page as PDF.
+
+## Putting it on a server
+
+- Run `python3 app.py --host 0.0.0.0 --port 8000 --secure-cookies` behind a web server that provides **HTTPS** (nginx, Caddy or IIS). Use `--secure-cookies` only when the site is served over HTTPS.
+- Everything is stored in the `data/` folder (`reports.db` and `uploads/`). **Back this folder up regularly.** Set a different location with the `MOC_DATA_DIR` environment variable.
+- Change the site name with `MOC_NAME`, for example `MOC_NAME="Ministry of Communication" python3 app.py`.
+- For heavier use, run it as a service (systemd or a Windows service) so it restarts on its own.
+
+## Security built in
+
+Passwords hashed with PBKDF2; sign-in throttling; sessions in HttpOnly cookies that expire after 8 hours; CSRF tokens and same-origin checks on every form; strict Content-Security-Policy; all text escaped on output; uploads restricted by type and size and always downloaded (never opened in the browser); every page and file checked against the person's role and unit; an activity log of sign-ins, submissions, reviews and account changes.
+
+Not included yet, and worth adding before wide rollout: email notifications, password reset by email, two-factor sign-in, and a Word/PDF export of the composite.
+
+## Tests
+
+```
+python3 tests/smoke_test.py
+```
+
+Starts the server on a temporary database and walks each role through the full flow.
+
+## Files
+
+- `app.py`: server, routes and permissions
+- `db.py`: database, passwords, period helpers and the composite queries
+- `views.py`: page HTML
+- `static/`: stylesheet, small script, icon
 
 
-RSIM reporting system , analyses mid year and end of year reports by removing manual reporting processes to improve  institutional reporting efficiency, strengthen data accuracy and accessibility, and establish a central repository of reliable information to support research, monitoring and evidence-based decision-making within the Ministry. 
+Username            Role
+  admin.demo          System administrator
+  rsim.demo           RSIM staff
+  exec.demo           Executive (Minister / Chief Director)
+  rsim.unit.demo      Officer, RSIM
+  ga.demo             Officer, GA
+  hrmd.demo           Officer, HRMD
+  ppme.demo           Officer, PPBME
+  dt.demo             Officer, DT
+  fin.demo            Officer, FIN
+  inn.demo            Officer, INN
+  gdcl.demo           Officer, GDCL
+  gikace.demo         Officer, GIKACE
+  csa.demo            Officer, CSA
+  gdns.demo           Officer, GDNS
+  gpcl.demo           Officer, GPCL
+  gifec.demo          Officer, GIFEC
+  gmet.demo           Officer, GMet
+  dpa.demo            Officer, DPA
+  nca.demo            Officer, NCA
+  nita.demo           Officer, NITA
+  pcsrc.demo          Officer, PCSRC
 
-## The Problem
 
-RSIM receives periodic reports from 7 Ministry directorates and 11 agencies (e.g. NCA, NITA, CSA, GIFEC), mostly as scattered PDF/Word documents via email attachments. Extracting statistics, standardizing against templates, KPIs, and compiling composite reports is slow which can lead to manual and error-prone and time consumption.
-
-## Objectives
-
-- Receive and track mid-year and end-of-year reports in one place
-- Extract achievements, activities, challenges and statistics automatically
-- Verify all extracted data with human review before it is used
-- Generate composite reports and presentations with minimal manual work
-- Build a trusted central repository for research and evidence-based decisions
-
-## Features
-
-| Module | What it does |
-|---|---|
-| **Submission Portal** | Role-based upload and tracking of agency and directorate reports, with deadline reminders |
-| **AI Document Processing** | Parses PDF/Word files, extracts key content and statistics, and summarises per agency, with links back to the source |
-| **Verification Centre** | Reviewers compare extractions to the source and approve, edit or reject; only approved data enters the repository |
-| **Composite Report Generator** | Merges approved content and charts into a publication-ready report (Word/PDF export) |
-| **AI Research Assistant** | Answers plain-language questions about approved institutional documents, with citations |
-| **ICT Sector Statistical Dashboard** | Visualises approved indicators by agency, sector and period |
-| **Presentation Generator** | Creates branded PowerPoint slides from approved reports and statistics |
-
-## Workflow
-
-1. RSIM opens a reporting period and sets deadlines and templates
-2. Focal persons upload reports through the portal
-3. The system extracts content and statistics
-4. RSIM staff verify and approve extracted items
-5. Approved data feeds the repository and dashboard
-6. The composite report is generated and reviewed by the RSIM Director
-7. Reports and presentations are exported for the Minister, Chief Director, Parliament and NDPC
-
-## User Roles
-
-Administrator (RSIM), Each Agency Focal Person, Each directorate Focal Person, with role-based permissions and full audit logging.
-
-## Proposed Tech Stack
-
-Final choices to be confirmed with the Ministry's IT and security requirements.
-
-- **Front end:** React or similar
-- **Back end:** Python (FastAPI or Django)
-- **Database:** PostgreSQL
-- **Document processing:** PDF/Word parsers with OCR for scanned files
-- **AI layer:** LLM with retrieval-augmented generation
-- **Hosting:** Ministry-approved or government-compliant
-
-## Implementation Phases
-
-1. Requirements and design
-2. Core build (portal, roles, database)
-3. AI extraction and verification
-4. Reporting and analytics
-5. Assistant and presentations
-6. Testing and pilot
-7. Deployment and training
-
-## Recommendations
-
-1. **Prefer structured KPI entry** (forms or standard templates) over extracting numbers from free-form documents; use AI extraction mainly for qualitative content.
-2. **Keep humans in the loop.** Nothing reaches an official report or the dashboard without staff verification and a link to its source.
-3. **Settle data governance early:** hosting, access control, and whether documents may be sent to external AI services.
-4. **Start narrow.** Begin with the portal plus structured KPI capture and verification for a few agencies, then add AI summarisation, dashboard, assistant and presentations.
-
-## Key Risks
-
-- Inconsistent or scanned report formats reduce extraction accuracy
-- Incorrect AI output reaching official reports
-- Data privacy and confidentiality (aligned with Ghana's Data Protection Act, 2012, Act 843)
-- Low agency adoption and limited team time
-
-## Team
-
-RSIM NSP Project Team, MoCDTI.
-
+  Demo-pass-2026
