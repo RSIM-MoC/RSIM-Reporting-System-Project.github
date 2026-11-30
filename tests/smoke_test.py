@@ -782,6 +782,30 @@ class DbTest(unittest.TestCase):
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM reports WHERE unit_id = 1").fetchone()[0], 2)  # reports stay with their unit
         conn.close()
 
+    def test_old_demo_accounts_are_removed_and_their_reports_kept(self):
+        conn, units, uid = self.fresh()
+        conn.close()
+        db.seed_demo()
+        conn = db.connect()
+        old = conn.execute(
+            "INSERT INTO users (username, full_name, password_hash, role, unit_id, created_at) VALUES ('dpc.demo','Old','x','officer',?,?)",
+            (units["DPA"], db.now())).lastrowid
+        conn.execute("INSERT INTO users (username, full_name, password_hash, role, unit_id, created_at) VALUES ('ppme.demo','Old','x','officer',?,?)",
+                     (units["PPBME"], db.now()))
+        conn.execute("UPDATE reports SET author_id = ? WHERE title = 'DPA Q3 2026 report'", (old,))
+        conn.commit()
+        conn.close()
+        self.assertTrue(db.seed_demo())  # it cleaned something up
+        conn = db.connect()
+        names = {r[0] for r in conn.execute("SELECT username FROM users")}
+        self.assertNotIn("dpc.demo", names)
+        self.assertNotIn("ppme.demo", names)
+        self.assertIn("dpa.demo", names)
+        author = conn.execute("SELECT u.username FROM reports r JOIN users u ON u.id = r.author_id WHERE r.title = 'DPA Q3 2026 report'").fetchone()[0]
+        self.assertEqual(author, "dpa.demo")  # the report was not lost
+        self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
+        conn.close()
+
     def test_backup_made_once(self):
         self.make_legacy_db()
         db.init_db()

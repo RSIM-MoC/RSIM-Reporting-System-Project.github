@@ -1032,6 +1032,23 @@ def demo_accounts(conn):
     ).fetchall()
 
 
+# Demo accounts from before the units were renamed: old username -> the account that replaces it.
+LEGACY_DEMO_USERS = {"ppme.demo": "ppbme.demo", "dpc.demo": "dpa.demo"}
+
+
+def remove_legacy_demo_users(conn):
+    """Delete the old demo accounts, handing anything they own to the account that replaces them."""
+    for old, new in LEGACY_DEMO_USERS.items():
+        gone = conn.execute("SELECT id FROM users WHERE username = ?", (old,)).fetchone()
+        keep = conn.execute("SELECT id FROM users WHERE username = ?", (new,)).fetchone()
+        if not gone or not keep:
+            continue
+        for table, column in (("reports", "author_id"), ("reports", "reviewer_id"), ("files", "uploaded_by"),
+                              ("figures", "verified_by"), ("summaries", "created_by"), ("presentations", "created_by")):
+            conn.execute(f"UPDATE {table} SET {column} = ? WHERE {column} = ?", (keep["id"], gone["id"]))
+        conn.execute("DELETE FROM users WHERE id = ?", (gone["id"],))
+
+
 def seed_demo():
     """Sample accounts and reports for trying the portal. Never run this on a live system.
 
@@ -1042,6 +1059,7 @@ def seed_demo():
     try:
         pw = hash_password(DEMO_PASSWORD)
         units = {r["short_name"]: r["id"] for r in conn.execute("SELECT id, short_name FROM units ORDER BY sort_order")}
+        legacy_present = [u for u in LEGACY_DEMO_USERS if conn.execute("SELECT 1 FROM users WHERE username = ?", (u,)).fetchone()]
         wanted = [(u, n, r, None) for u, n, r in DEMO_STAFF]
         for short, unit_id in units.items():
             who = DEMO_NAMED.get(short)
@@ -1059,6 +1077,8 @@ def seed_demo():
             )
             ids[username] = cur.lastrowid
             added = True
+        remove_legacy_demo_users(conn)
+        added = added or bool(legacy_present)
         if conn.execute("SELECT COUNT(*) FROM reports WHERE title LIKE '% Q3 2026 report'").fetchone()[0]:
             conn.commit()
             return added
